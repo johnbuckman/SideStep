@@ -55,9 +55,9 @@
       "iconURL": "https://github.com/johnbuckman/SideStep/releases/download/apps/decent-icon.png",
       "versions": [
         {
-          "version": "0.9.4-beta.1",
-          "downloadURL": "https://github.com/decentespresso/decaid/releases/download/v0.9.4-beta.1/decaid-ios-unsigned-v0.9.4-beta.1.ipa",
-          "size": 46531036
+          "version": "0.9.4-beta.2",
+          "downloadURL": "https://github.com/decentespresso/decaid/releases/download/v0.9.4-beta.2/decaid-ios-unsigned-v0.9.4-beta.2.ipa",
+          "size": 47300137
         }
       ]
     },
@@ -128,6 +128,21 @@
           "version": "0.1.13",
           "downloadURL": "https://github.com/johnbuckman/decently-fluent/releases/download/v0.1.13/decently-fluent.ipa",
           "size": 7790613
+        }
+      ]
+    },
+    {
+      "name": "Cone of Silence",
+      "bundleIdentifier": "com.johnbuckman.coneofsilence",
+      "developerName": "John Buckman",
+      "localizedDescription": "An always-on walkie-talkie for your AirPods. Open it on two (or more) iPhones, pick the same channel, and just talk: your voice goes straight from phone to phone over peer-to-peer Wi-Fi, with no router, no cellular signal, no internet and no button to hold. A voice gate sends only while you speak, it keeps running with the phone locked, and it is tuned for low delay. Requires iOS 17.",
+      "iconURL": "https://raw.githubusercontent.com/johnbuckman/ConeOfSilence/main/tools/coneofsilence-icon.png",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "date": "2026-12-07",
+          "downloadURL": "https://github.com/johnbuckman/ConeOfSilence/releases/download/v0.1.0/ConeOfSilence.ipa",
+          "size": 396264
         }
       ]
     }
