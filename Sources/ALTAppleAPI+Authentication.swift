@@ -408,7 +408,7 @@ private extension ALTAppleAPI {
                 guard error == nil else { throw error! }
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 let body = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-                verboseLog("[AltSign] requestSMSTwoFactorCode HTTP \(status) \(body.prefix(400))")
+                verboseLog("[AltSign] requestSMSTwoFactorCode HTTP \(status) \(body)")
                 // Don't prompt for a code Apple never sent. 412 = a code is already on its way.
                 if status == 403 {
                     // Since 2026-10-12 Apple refuses SMS two-factor (HTTP 403) for sign-ins made
@@ -427,7 +427,7 @@ private extension ALTAppleAPI {
                     // ActiveChallenge), anything else means no code was sent.
                     guard self.isPendingSMSChallenge(data, numberID: numberID) else {
                         throw NSError(domain: ALTUnderlyingAppleAPIErrorDomain, code: status, userInfo: [NSLocalizedDescriptionKey:
-                            "Apple refused to text a verification code (HTTP \(status))\(body.isEmpty ? "" : ": \(body.prefix(200))")"])
+                            "Apple wouldn’t text a verification code (HTTP \(status)). Untick “Text me the code” and sign in again: Apple will show the code on an iPhone, iPad or Mac signed into this Apple ID."])
                     }
                     verboseLog("[AltSign] requestSMSTwoFactorCode HTTP \(status) but the challenge is active — prompting for the code")
                 }

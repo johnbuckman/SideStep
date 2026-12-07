@@ -64,6 +64,14 @@ public enum Anisette {
     /// and each failed attempt costs a short wait for AOSKit's log line).
     private static var localBrokenUntil = Date.distantPast
 
+    /// Whether "Text me the code" can work here. Apple refuses to text a code for sign-ins whose
+    /// anisette comes from a server (HTTP 403 from 2026-10-12, HTTP 500 {"success":0} by
+    /// 2026-12-07), and macOS 27 always uses a server because it blocks local anisette.
+    public static var canTextCode: Bool {
+        ProcessInfo.processInfo.operatingSystemVersion.majorVersion < 27
+            && ProcessInfo.processInfo.environment["SIDESTEP_REMOTE_ANISETTE"] != "1"
+    }
+
     public static func fresh() -> ALTAnisetteData? {
         freshLock.lock(); defer { freshLock.unlock() }
         var localWhy = "skipped (failed in the last 10 minutes)"

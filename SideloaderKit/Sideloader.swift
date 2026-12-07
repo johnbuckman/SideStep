@@ -105,9 +105,18 @@ public enum AccountStore {
         if let d = try? JSONEncoder().encode(list) { try? d.write(to: URL(fileURLWithPath: path)) }
     }
     public static func add(account: ALTAccount, session: ALTAppleAPISession) {
+        let old = records().first { $0.appleID == account.appleID }
         var list = records().filter { $0.appleID != account.appleID }
-        list.append(AccountRecord(dsid: session.dsid, authToken: session.authToken, appleID: account.appleID,
-                                  identifier: account.identifier, firstName: account.firstName, lastName: account.lastName))
+        var rec = AccountRecord(dsid: session.dsid, authToken: session.authToken, appleID: account.appleID,
+                                identifier: account.identifier, firstName: account.firstName, lastName: account.lastName)
+        // Signing in again (e.g. "Sign In Again" after a session expired) must keep the team the
+        // user chose. Dropping it made resolveTeam fall back to the FREE team, so a paid-team user
+        // silently got free-team signing (3-app limit, 7-day expiry). setTeams re-checks the
+        // choice against the fresh team list right after.
+        if let old {
+            rec.teams = old.teams; rec.teamID = old.teamID; rec.teamType = old.teamType; rec.teamName = old.teamName
+        }
+        list.append(rec)
         write(list)
         ReauthGate.clear(account.appleID)   // a fresh session ends any pause on automatic sign-in
     }

@@ -433,7 +433,7 @@ final class IPAPanelDelegate: NSObject, NSOpenSavePanelDelegate {
     }
 
     private func proceedLogin(id: String, pw: String) {
-        ALTAppleAPI.preferSMSTwoFactorCode = textMeCode
+        ALTAppleAPI.preferSMSTwoFactorCode = textMeCode && Anisette.canTextCode
         loginStage = .working; loginStatus = "Signing in…"
         DispatchQueue.global().async {
             Anisette.authenticate(appleID: id, password: pw,
@@ -1725,7 +1725,9 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     TextField("Apple ID (email)", text: $m.appleID).textFieldStyle(.roundedBorder).disabled(m.loginStage == .working)
                     SecureField("Password", text: $m.password).textFieldStyle(.roundedBorder).disabled(m.loginStage == .working).onSubmit { m.login() }
-                    Toggle("Text me the code (no Apple device signed into this account)", isOn: $m.textMeCode).font(.caption).disabled(m.loginStage == .working)
+                    if Anisette.canTextCode {
+                        Toggle("Text me the code (no Apple device signed into this account)", isOn: $m.textMeCode).font(.caption).disabled(m.loginStage == .working)
+                    }
                     if m.loginStage == .needs2FA {
                         HStack {
                             TextField("2-factor code", text: $m.code).textFieldStyle(.roundedBorder).frame(width: 130).onSubmit { m.submitCode() }
@@ -2054,7 +2056,9 @@ struct AddAccountView: View {
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             TextField("Apple ID (email)", text: $m.appleID).textFieldStyle(.roundedBorder).disabled(m.loginStage == .working)
             SecureField("Password", text: $m.password).textFieldStyle(.roundedBorder).disabled(m.loginStage == .working).onSubmit { m.login() }
-            Toggle("Text me the code (no Apple device signed into this account)", isOn: $m.textMeCode).font(.caption).disabled(m.loginStage == .working)
+            if Anisette.canTextCode {
+                Toggle("Text me the code (no Apple device signed into this account)", isOn: $m.textMeCode).font(.caption).disabled(m.loginStage == .working)
+            }
             if m.loginStage == .needs2FA {
                 HStack {
                     TextField("2-factor code", text: $m.code).textFieldStyle(.roundedBorder).frame(width: 130).onSubmit { m.submitCode() }
