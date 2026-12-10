@@ -98,9 +98,9 @@
       "iconURL": "https://github.com/johnbuckman/SideStep/releases/download/apps/dcamp-icon.png",
       "versions": [
         {
-          "version": "1.39",
-          "downloadURL": "https://github.com/johnbuckman/dcamp-ios/releases/download/v1.39/dcamp.ipa",
-          "size": 3732841
+          "version": "1.40",
+          "downloadURL": "https://github.com/johnbuckman/dcamp-ios/releases/download/v1.40/dcamp.ipa",
+          "size": 3787320
         }
       ]
     },
