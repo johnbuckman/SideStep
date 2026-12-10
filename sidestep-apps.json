@@ -19,21 +19,6 @@
       ]
     },
     {
-      "name": "Hike Maker HK",
-      "bundleIdentifier": "com.johnbuckman.hikemakerhk",
-      "developerName": "John Buckman",
-      "localizedDescription": "New hikes around Hong Kong built from the territory's officially named trails (Country Trails, Family Walks, Forest Walks, Nature Trails, Catchwaters and Ancient Trails), sorted by drive time. Each is 8 to 12 km with 200 to 600 m of climbing, mostly in country parks, starting and ending where a car or bus can reach. A map shows every hike; each has an elevation chart, its named trails and peaks, and buttons to walk it in Stay on Track, share the GPX or open it in Google Maps. New hikes download without reinstalling. Requires iOS 17.",
-      "iconURL": "https://github.com/johnbuckman/SideStep/releases/download/apps/hikemaker-icon.png",
-      "versions": [
-        {
-          "version": "1.0.0",
-          "date": "2026-12-10",
-          "downloadURL": "https://github.com/johnbuckman/hikemaker/releases/download/v1.0.0/HikeMakerHK.ipa",
-          "size": 312069
-        }
-      ]
-    },
-    {
       "name": "Magnatune",
       "bundleIdentifier": "com.magnatune.player",
       "developerName": "Magnatune",
