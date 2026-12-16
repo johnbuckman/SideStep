@@ -97,23 +97,23 @@
       "iconURL": "https://github.com/johnbuckman/SideStep/releases/download/apps/decent-cocktails-icon.png",
       "versions": [
         {
-          "version": "0.3.0",
-          "downloadURL": "https://github.com/decentespresso/cocktails-ios/releases/download/v0.3.0/decent-cocktails.ipa",
-          "size": 66222925
+          "version": "0.3.1",
+          "downloadURL": "https://github.com/decentespresso/cocktails-ios/releases/download/v0.3.1/decent-cocktails.ipa",
+          "size": 67301991
         }
       ]
     },
     {
-      "name": "Decent Cookbooks",
+      "name": "Indian Cooking",
       "bundleIdentifier": "com.decentespresso.cookbooks",
       "developerName": "Decent Espresso",
       "localizedDescription": "Indian dishes and spice mixtures from six cookbooks, every ingredient weighed to the gram and working offline. Each dish's masalas are weighed spice by spice; see its calories, heat and fragrance, swap to vegetarian or vegan, change how many it feeds, and cook it step by step on the Half Decent Scale over Bluetooth. Sign in with your decentespresso.com account for My Kitchen, your Liked list and the dishes you've made, shared with the website. In eight languages. Requires iOS 17.",
       "iconURL": "https://github.com/johnbuckman/SideStep/releases/download/apps/decent-cookbooks-icon.png",
       "versions": [
         {
-          "version": "0.1.0",
-          "downloadURL": "https://github.com/decentespresso/cookbooks-ios/releases/download/v0.1.0/decent-cookbooks.ipa",
-          "size": 127110263
+          "version": "0.1.1",
+          "downloadURL": "https://github.com/decentespresso/cookbooks-ios/releases/download/v0.1.1/decent-cookbooks.ipa",
+          "size": 128048747
         }
       ]
     },
