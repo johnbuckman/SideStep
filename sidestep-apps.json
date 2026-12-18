@@ -111,9 +111,9 @@
       "iconURL": "https://github.com/johnbuckman/SideStep/releases/download/apps/decent-cookbooks-icon.png",
       "versions": [
         {
-          "version": "0.1.1",
-          "downloadURL": "https://github.com/decentespresso/cookbooks-ios/releases/download/v0.1.1/decent-cookbooks.ipa",
-          "size": 128048747
+          "version": "0.1.2",
+          "downloadURL": "https://github.com/decentespresso/cookbooks-ios/releases/download/v0.1.2/decent-cookbooks.ipa",
+          "size": 128757338
         }
       ]
     },
