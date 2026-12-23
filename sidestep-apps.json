@@ -55,9 +55,9 @@
       "iconURL": "https://github.com/johnbuckman/SideStep/releases/download/apps/decent-icon.png",
       "versions": [
         {
-          "version": "0.9.6-beta.1",
-          "downloadURL": "https://github.com/decentespresso/decaid/releases/download/v0.9.6-beta.1/decaid-ios-unsigned-v0.9.6-beta.1.ipa",
-          "size": 55817402
+          "version": "0.9.6-beta.2",
+          "downloadURL": "https://github.com/decentespresso/decaid/releases/download/v0.9.6-beta.2/decaid-ios-unsigned-latest.ipa",
+          "size": 56061431
         }
       ]
     },
