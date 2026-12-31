@@ -208,7 +208,9 @@ public enum Anisette {
     public static func authenticate(appleID: String, password: String,
                                     verificationHandler: ((@escaping (String?) -> Void) -> Void)?,
                                     completionHandler: @escaping (ALTAccount?, ALTAppleAPISession?, Error?) -> Void) {
-        func attempt(_ identity: ClientIdentity?) {
+        // identity: nil = the preferred one. isFallback: the first identity was already rejected.
+        // renewed: this identity was just provisioned anew because Apple refused the saved one.
+        func attempt(_ identity: ClientIdentity?, isFallback: Bool = false, renewed: Bool = false) {
             identityOverride = identity
             guard let anisette = fresh() else {
                 identityOverride = nil
@@ -228,10 +230,16 @@ public enum Anisette {
                         UserDefaults.standard.set(used.identity.rawValue, forKey: workingIdentityKey(used.server))
                         return completionHandler(account, session, error)
                     }
-                    if identity == nil, let error, shouldRetryWithOtherIdentity(error, answeredCode: answeredCode) {
+                    if !renewed, let error, isIdentityRefused(error), !answeredCode {
+                        print("[SideStep anisette] Apple refused the saved identity (\(used.identity.rawValue) via \(host(used.server)), -29004) — provisioning a new one")
+                        removeState(stateKey(used.server, used.identity))
+                        DispatchQueue.global().async { attempt(used.identity, isFallback: isFallback, renewed: true) }
+                        return
+                    }
+                    if !isFallback, let error, shouldRetryWithOtherIdentity(error, answeredCode: answeredCode) {
                         let ns = error as NSError
                         print("[SideStep anisette] sign-in as \(used.identity.rawValue) via \(host(used.server)) failed (\(ns.domain) \(ns.code)) — retrying as \(used.identity.fallback.rawValue)")
-                        DispatchQueue.global().async { attempt(used.identity.fallback) }
+                        DispatchQueue.global().async { attempt(used.identity.fallback, isFallback: true) }
                         return
                     }
                     completionHandler(account, session, error)
@@ -240,7 +248,14 @@ public enum Anisette {
         attempt(nil)
     }
 
-    private static func shouldRetryWithOtherIdentity(_ error: Error, answeredCode: Bool) -> Bool {
+    /// -29004 "possible environment mismatch": Apple refuses the provisioned identity itself, before
+    /// looking at the account. Identities provisioned without a serial number (before 0.2.77) get it.
+    static func isIdentityRefused(_ error: Error) -> Bool {
+        let ns = error as NSError
+        return ns.domain == ALTUnderlyingAppleAPIErrorDomain && ns.code == -29004
+    }
+
+    static func shouldRetryWithOtherIdentity(_ error: Error, answeredCode: Bool) -> Bool {
         // A verified code followed by another 2FA request means Apple doesn't trust this identity.
         if (error as NSError).domain == ALTAppleAPI.twoFactorAskedAgainErrorDomain { return true }
         if let e = error as? ALTAppleAPIError {
@@ -336,7 +351,14 @@ public enum Anisette {
               let all = try? JSONDecoder().decode([String: V3State].self, from: d) else { return nil }
         return all[server]
     }
-    static func saveState(_ s: V3State, _ server: String) {
+    static func saveState(_ s: V3State, _ server: String) { updateState(server, to: s) }
+    /// Forget an identity, so the next fetch provisions a new one.
+    static func removeState(_ server: String) { updateState(server, to: nil) }
+    /// Key of an identity's provisioning state: kept per identity, so switching doesn't re-provision.
+    static func stateKey(_ server: String, _ identity: ClientIdentity) -> String {
+        identity == .server ? server : server + " " + identity.rawValue
+    }
+    private static func updateState(_ server: String, to s: V3State?) {
         var all: [String: V3State] = [:]
         if let d = FileManager.default.contents(atPath: statePath),
            let m = try? JSONDecoder().decode([String: V3State].self, from: d) { all = m }
@@ -410,6 +432,9 @@ public enum Anisette {
             return try headers(state, info, sim: sim)
         }
 
+        /// The virtual device has no serial number; AltSign sends Apple a placeholder for "0".
+        static let serialNumber = "0"
+
         static func newIdentifier() -> String {
             var b = [UInt8](repeating: 0, count: 16)
             _ = SecRandomCopyBytes(kSecRandomDefault, b.count, &b)
@@ -433,10 +458,11 @@ public enum Anisette {
             // The server's own client_info, this Mac, or iLoader's pair (see ClientIdentity). Only the
             // iLoader identity changes the User-Agent.
             let identity = Anisette.identityOverride ?? Anisette.preferredIdentity(server, serverClientInfo: ci)
+            let key = Anisette.stateKey(server, identity)
             switch identity {
-            case .server:  return ClientInfo(clientInfo: override ?? ci, userAgent: ua, identity: identity, stateKey: server)
-            case .thisMac: return ClientInfo(clientInfo: override ?? Anisette.thisMacClientInfo, userAgent: ua, identity: identity, stateKey: server + " thisMac")
-            case .iloader: return ClientInfo(clientInfo: override ?? Anisette.iloaderClientInfo, userAgent: Anisette.iloaderUserAgent, identity: identity, stateKey: server + " iloader")
+            case .server:  return ClientInfo(clientInfo: override ?? ci, userAgent: ua, identity: identity, stateKey: key)
+            case .thisMac: return ClientInfo(clientInfo: override ?? Anisette.thisMacClientInfo, userAgent: ua, identity: identity, stateKey: key)
+            case .iloader: return ClientInfo(clientInfo: override ?? Anisette.iloaderClientInfo, userAgent: Anisette.iloaderUserAgent, identity: identity, stateKey: key)
             }
         }
 
@@ -467,7 +493,7 @@ public enum Anisette {
             let rinfo = (j["X-Apple-I-MD-RINFO"] as? String).flatMap { UInt64($0) } ?? 17106176
             let id = identity(s.identifier)
             return ALTAnisetteData(machineID: mdm, oneTimePassword: md, localUserID: id.mdLu, routingInfo: rinfo,
-                                   deviceUniqueIdentifier: id.deviceID, deviceSerialNumber: "0",
+                                   deviceUniqueIdentifier: id.deviceID, deviceSerialNumber: Self.serialNumber,
                                    deviceDescription: info.clientInfo, date: Date(), locale: .current, timeZone: .current)
         }
 
@@ -523,6 +549,10 @@ public enum Anisette {
             var r = URLRequest(url: url)
             r.setValue(ALTAnisetteData.appleAcceptedClientInfo(info.clientInfo), forHTTPHeaderField: "X-Mme-Client-Info")
             r.setValue(info.userAgent, forHTTPHeaderField: "User-Agent")
+            // Same app and serial number as the sign-in, so both describe one client.
+            r.setValue(ALTAppleAPI.gsaXcodeVersion, forHTTPHeaderField: "X-Xcode-Version")
+            r.setValue("com.apple.gs.xcode.auth", forHTTPHeaderField: "X-Apple-App-Info")
+            ALTAppleAPI.gsaClientAppHeaders(serialNumber: Self.serialNumber).forEach { r.setValue($0.value, forHTTPHeaderField: $0.key) }
             r.setValue("text/x-xml-plist", forHTTPHeaderField: "Content-Type")
             r.setValue("*/*", forHTTPHeaderField: "Accept")
             r.setValue(id.mdLu, forHTTPHeaderField: "X-Apple-I-MD-LU")

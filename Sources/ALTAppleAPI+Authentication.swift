@@ -25,6 +25,7 @@ public extension ALTAppleAPI
             let clientDictionary = [
                 // Reduced to the fields (as strings) that clients which currently sign in send (AltSign PR #61).
                 "bootstrap": "true",
+                "capp": ALTAppleAPI.gsaClientAppName,
                 "icscrec": "true",
                 "pbe": "false",
                 "prkgen": "true",
@@ -560,6 +561,8 @@ private extension ALTAppleAPI {
             request.httpMethod = "POST"
             request.httpBody = bodyData
             httpHeaders.forEach { request.addValue($0.value, forHTTPHeaderField: $0.key) }
+            ALTAppleAPI.gsaClientAppHeaders(serialNumber: anisetteData.deviceSerialNumber)
+                .forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
 
             let dataTask = ALTAppleAPI.gsaDataTask(with: request) { (data, response, error) in
                 do
@@ -667,6 +670,8 @@ private extension ALTAppleAPI {
 
         var request = URLRequest(url: url)
         httpHeaders.forEach { request.addValue($0.value, forHTTPHeaderField: $0.key) }
+        ALTAppleAPI.gsaClientAppHeaders(serialNumber: anisetteData.deviceSerialNumber)
+            .forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
 
         return request
     }
@@ -783,7 +788,24 @@ extension ALTAppleAPI {
     }
     static var gsaUserAgent: String { authenticationUserAgent ?? "akd/1.0 CFNetwork/808.1.4" }
     /// X-Xcode-Version for GrandSlam requests: a released Xcode build (26.6), not a beta string.
-    static let gsaXcodeVersion = "26.6 (17F113)"
+    public static let gsaXcodeVersion = "26.6 (17F113)"
+
+    /// The app we say is signing in. Since 2026-12-25 GrandSlam refuses an "init" that names no app with
+    /// -20970 "Your account information was entered incorrectly", before it looks at the account
+    /// (issue #12, AltSign PR #68). Also sent as "capp" in cpd.
+    static let gsaClientAppName = "Xcode"
+    /// Serial number reported for an anisette server's virtual device, which has none ("0").
+    static let gsaPlaceholderSerial = "C02000000000"
+
+    /// Headers naming the calling app, for every GrandSlam request: provisioning, sign-in and 2FA.
+    /// A server-provisioned identity also needs a serial number, or Apple refuses most new ones with
+    /// -29004 "environment mismatch" (AltStore PR #1929). With this Mac's own anisette macOS did the
+    /// provisioning, so nothing is claimed about the serial.
+    public static func gsaClientAppHeaders(serialNumber: String) -> [String: String] {
+        var h = ["X-Apple-Client-App-Name": gsaClientAppName, "X-Apple-I-Client-Bundle-Id": "com.apple.dt.Xcode"]
+        if serialNumber.isEmpty || serialNumber == "0" { h["X-Apple-I-SRL-NO"] = gsaPlaceholderSerial }
+        return h
+    }
 
     // This shared sign-in state is set by SideloaderKit and read from URLSession callback
     // threads; one lock guards all of it so concurrent sign-ins can't race on it.

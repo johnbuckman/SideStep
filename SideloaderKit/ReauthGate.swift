@@ -119,6 +119,24 @@ public enum ReauthGate {
         if removed { announce(appleID, pauseStarted: false) }
     }
 
+    private static let clearedKey = "sidestep.reauthGate.cleared20970"
+    private static let accountRejectedReason = "Apple rejected the account details"
+
+    /// Once per Mac: end the pauses -20970 caused. From 2026-12-25 until 0.2.77 Apple answered it to every
+    /// sign-in because SideStep didn't name itself (issue #12), so they say nothing about the account.
+    /// If the account really has a problem, the next attempt pauses it again.
+    public static func clearPausesFrom20970Once() {
+        lock.lock()
+        guard !defaults.bool(forKey: clearedKey) else { lock.unlock(); return }
+        defaults.set(true, forKey: clearedKey)
+        var m = load()
+        let ids = m.filter { $0.value.until == nil && $0.value.reason == accountRejectedReason }.map(\.key)
+        ids.forEach { m.removeValue(forKey: $0) }
+        if !ids.isEmpty { save(m) }
+        lock.unlock()
+        ids.forEach { announce($0, pauseStarted: false) }
+    }
+
     // MARK: status for the UI
 
     /// Posted on the main queue whenever an Apple ID's pause starts, changes or ends.
@@ -170,7 +188,7 @@ public enum ReauthGate {
             switch ns.code {
             case -20209: return "this Apple Account is locked"
             // Same "Apple answered about the account" set as Anisette.shouldRetryWithOtherIdentity.
-            case -20101, -20970, -22406: return "Apple rejected the account details"
+            case -20101, -20970, -22406: return accountRejectedReason
             default: break
             }
         }

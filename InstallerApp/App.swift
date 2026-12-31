@@ -301,6 +301,7 @@ final class IPAPanelDelegate: NSObject, NSOpenSavePanelDelegate {
                 if started { self?.notifySignInNeeded(id) }
             }
         }
+        ReauthGate.clearPausesFrom20970Once()
         reloadSignInProblems()
     }
 

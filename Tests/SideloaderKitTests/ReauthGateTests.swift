@@ -69,6 +69,21 @@ final class ReauthGateTests: XCTestCase {
         XCTAssertNil(ReauthGate.needsUser(ALTAppleAPIError.invalidAnisetteData))
     }
 
+    // MARK: one-time clean-up after issue #12
+
+    func testPausesFrom20970AreClearedOnlyOnce() {
+        let rejected = freshID(), locked = freshID()
+        let e20970 = NSError(domain: ALTUnderlyingAppleAPIErrorDomain, code: -20970)
+        fail(rejected, e20970, at: t0)
+        fail(locked, NSError(domain: ALTUnderlyingAppleAPIErrorDomain, code: -20209), at: t0)
+        ReauthGate.clearPausesFrom20970Once()
+        XCTAssertEqual(ReauthGate.check(rejected, now: t0), .allowed)
+        XCTAssertTrue(isBlocked(ReauthGate.check(locked, now: t0)), "a locked account stays paused")
+        fail(rejected, e20970, at: t0)
+        ReauthGate.clearPausesFrom20970Once()
+        XCTAssertTrue(isBlocked(ReauthGate.check(rejected, now: t0)), "a later -20970 is about the account")
+    }
+
     // MARK: attempts
 
     func testFirstAttemptIsAllowedAndSuccessClearsState() {
