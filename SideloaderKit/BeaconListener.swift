@@ -164,6 +164,10 @@ public final class BeaconListener: NSObject {
         guard let app = Tracked.all().first(where: { $0.udid == udid && $0.installedBundleID == bundle }) else {
             log("beacon from \(ip): no tracked app for \(bundle) on \(udid)"); return
         }
+        if Tracked.isSignedOut(app) {
+            log("beacon from \(ip): \(bundle) — \(app.appleID) is signed out, not refreshing")
+            sendStatus("Can’t update: \(app.appleID) is signed out of SideStep on this Mac.", to: from); return
+        }
         inFlight[key] = now; lastPush[key] = now
         armWatchdog(key)   // release the key even if this install wedges — see armWatchdog()
         log("beacon from \(ip): \(bundle) — refreshing over Wi-Fi")
@@ -277,7 +281,7 @@ public final class BeaconListener: NSObject {
                 // from that sibling meanwhile gets "Still updating" instead of a duplicate install,
                 // and a sibling already being updated by its own beacon is skipped here.
                 let cascadeWindow: TimeInterval = 2 * 86400   // refresh siblings due within 2 days
-                let others = Tracked.all().filter {
+                let others = Tracked.refreshable().filter {
                     $0.udid == udid && $0.installedBundleID != bundle
                     && ($0.secondsUntilExpiry ?? .greatestFiniteMagnitude) < cascadeWindow
                 }

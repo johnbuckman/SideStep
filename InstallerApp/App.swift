@@ -53,7 +53,7 @@ final class RefreshDaemon {
         // Free profiles die at 7 days and only install to an UNLOCKED device, so near expiry we
         // poll every 5 minutes and push the moment the device is reachable (USB or WiFi/unlocked).
         let now = Date().timeIntervalSince1970
-        let urgentReachable = Tracked.all().contains { t in
+        let urgentReachable = Tracked.refreshable().contains { t in
             guard let li = t.lastInstalled else { return false }
             let past70 = (now - li) > 0.7 * Double(t.validityDays) * 86400
             return past70 && devices.contains(t.udid)
@@ -1319,7 +1319,7 @@ final class IPAPanelDelegate: NSObject, NSOpenSavePanelDelegate {
         // sweep up any OTHER apps on it whose signature has ALREADY expired, so a
         // single tap recovers a device that sat dead past the 7-day window.
         let devName = t.deviceName.isEmpty ? "device" : t.deviceName
-        let expiredSiblings = Tracked.all().filter {
+        let expiredSiblings = Tracked.refreshable().filter {
             $0.udid == t.udid && $0.id != t.id && ($0.secondsUntilExpiry ?? 1) <= 0
         }
         let queue = [t] + expiredSiblings
@@ -1415,6 +1415,10 @@ final class IPAPanelDelegate: NSObject, NSOpenSavePanelDelegate {
             var lines: [String] = []
             for e in entries {
                 let dev = e.deviceName.isEmpty ? (DeviceIPCache.name(for: e.udid) ?? e.udid) : e.deviceName
+                if Tracked.isSignedOut(e) {
+                    lines.append("• \(dev): skipped — \(e.appleID) is signed out of SideStep")
+                    continue
+                }
                 if !reachable.contains(e.udid) {
                     lines.append("• \(dev): not connected — will update when it reconnects")
                     continue
@@ -1445,6 +1449,45 @@ final class IPAPanelDelegate: NSObject, NSOpenSavePanelDelegate {
             let log: @Sendable (String) -> Void = { m in print("[SideStep] \(m)"); Task { @MainActor in self.status = String(m.prefix(160)) } }
             await Sideloader.removeApp(t, log: log)
             await MainActor.run { self.tracked = Tracked.all(); self.status = "Removed \(t.name)."; self.installing = false }
+        }
+    }
+
+    // MARK: apps left behind by a signed-out account
+
+    /// Apps whose Apple ID is no longer signed in, grouped by that Apple ID.
+    var signedOutApps: [(appleID: String, apps: [TrackedApp])] {
+        let ids = Set(accounts.map(\.appleID))
+        let g = Dictionary(grouping: tracked.filter { Tracked.isSignedOut($0, signedIn: ids) }, by: \.appleID)
+        return g.keys.sorted().map { id in
+            (appleID: id, apps: g[id]!.sorted { ($0.name, $0.deviceName, $0.id) < ($1.name, $1.deviceName, $1.id) })
+        }
+    }
+
+    /// Drop the app from SideStep's list; the device is left alone.
+    func forgetApp(_ t: TrackedApp) {
+        Sideloader.forgetApp(t)
+        tracked = Tracked.all()
+        status = "Removed \(t.name) from the list. It’s still on \(t.deviceName.isEmpty ? "the device" : t.deviceName)."
+    }
+
+    func confirmUninstallSignedOut(_ t: TrackedApp) {
+        NSApp.activate(ignoringOtherApps: true)
+        let dev = Demo.s(t.deviceName.isEmpty ? "the device" : t.deviceName)
+        let a = NSAlert(); a.alertStyle = .warning
+        a.messageText = "Uninstall \(t.name) from \(dev)?"
+        a.informativeText = "This deletes the app and any data stored only in it. You can’t undo this."
+        a.addButton(withTitle: "Cancel")
+        let u = a.addButton(withTitle: "Uninstall"); u.hasDestructiveAction = true
+        guard a.runModal() == .alertSecondButtonReturn else { return }
+        installing = true; status = "Uninstalling \(t.name)…"
+        Task.detached { [weak self] in
+            var msg = "Uninstalled \(t.name)."
+            do { try await Sideloader.uninstallSignedOutApp(t, log: { print("[SideStep] \($0)") }) }
+            catch { msg = "Couldn’t uninstall \(t.name): \(error.localizedDescription)" }
+            let result = msg
+            await MainActor.run { [weak self] in
+                self?.tracked = Tracked.all(); self?.status = result; self?.installing = false
+            }
         }
     }
 
@@ -1629,6 +1672,45 @@ struct ContentView: View {
         m.collapsedApps = Set(m.tracked.map { "\($0.appleID)/\($0.origBundleID)" })
     }
 
+    /// Apps whose Apple ID was signed out. They can't be refreshed, only removed (or signed in again).
+    private var signedOutGroup: some View {
+        DisclosureGroup(isExpanded: accBinding("signed-out")) {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(m.signedOutApps, id: \.appleID) { grp in
+                    Text(Demo.s(grp.appleID)).font(.caption).foregroundStyle(.secondary)
+                    ForEach(grp.apps) { t in
+                        HStack(alignment: .top, spacing: 6) {
+                            appIcon(bundleID: t.installedBundleID)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(t.name).font(.callout)
+                                Text(Demo.s(!t.deviceName.isEmpty ? t.deviceName : (DeviceIPCache.name(for: t.udid) ?? t.udid)))
+                                    .font(.caption2).foregroundStyle(.secondary)
+                                Text(m.expiryText(t)).font(.caption2)
+                                    .foregroundStyle((t.secondsUntilExpiry ?? 1) <= 0 ? .red : .secondary)
+                            }
+                            Spacer()
+                            Menu {
+                                Button("Remove from list") { m.forgetApp(t) }
+                                Button("Uninstall from device…") { m.confirmUninstallSignedOut(t) }
+                            } label: { Image(systemName: "minus.circle") }
+                                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                                .help("Remove this app").disabled(m.installing)
+                        }
+                    }
+                }
+                Text("SideStep can’t refresh these apps. To refresh them, sign in to their account again.")
+                    .font(.caption2).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }.padding(.leading, 26)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "person.crop.circle.badge.xmark").frame(width: 20)
+                Text("Signed-out accounts").font(.callout)
+            }
+        }
+        .disclosureGroupStyle(FirstLineDisclosureStyle())
+    }
+
     private func accBinding(_ id: String) -> Binding<Bool> {
         Binding(get: { !m.collapsedAccounts.contains(id) },
                 set: { m.collapsedAccounts = $0 ? m.collapsedAccounts.subtracting([id]) : m.collapsedAccounts.union([id]) })
@@ -1721,6 +1803,8 @@ struct ContentView: View {
                 }
                 .disclosureGroupStyle(FirstLineDisclosureStyle())
             }
+
+            if !m.signedOutApps.isEmpty { signedOutGroup }
 
             if m.addingAccount || m.accounts.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {

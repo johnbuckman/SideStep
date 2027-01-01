@@ -94,7 +94,7 @@ extension AccountRecord {
 }
 
 public enum AccountStore {
-    static let path = SideStepSupportDir + "/accounts.json"
+    nonisolated(unsafe) static var path = SideStepSupportDir + "/accounts.json"   // var: tests use a temporary file
     public static func records() -> [AccountRecord] {
         guard let d = try? Data(contentsOf: URL(fileURLWithPath: path)),
               let list = try? JSONDecoder().decode([AccountRecord].self, from: d) else { return [] }
@@ -341,7 +341,7 @@ extension TrackedApp {
 }
 
 public enum Tracked {
-    static let path = SideStepSupportDir + "/tracked.json"
+    nonisolated(unsafe) static var path = SideStepSupportDir + "/tracked.json"   // var: tests use a temporary file
     /// Serialises read-modify-write of tracked.json: installs to different devices now run in
     /// parallel, and two unlocked upserts would each drop the other's record.
     private static let lock = NSRecursiveLock()
@@ -364,6 +364,27 @@ public enum Tracked {
     public static func remove(installedBundleID: String, udid: String) {
         lock.lock(); defer { lock.unlock() }
         write(all().filter { !($0.installedBundleID == installedBundleID && $0.udid == udid) })
+    }
+
+    // MARK: apps left behind by a signed-out account
+
+    /// True when the Apple ID that signed this app is no longer signed in, so nothing can re-sign
+    /// it. Signing out keeps the app's record: signing in again makes it refresh normally. Records
+    /// from before accounts were recorded (empty appleID) use the first account, so never count.
+    public static func isSignedOut(_ t: TrackedApp, signedIn: Set<String>) -> Bool {
+        !t.appleID.isEmpty && !signedIn.contains(t.appleID)
+    }
+    public static func isSignedOut(_ t: TrackedApp) -> Bool {
+        isSignedOut(t, signedIn: Set(AccountStore.appleIDs))
+    }
+    /// The apps worth trying to refresh or update. Every automatic path uses this, not all():
+    /// an app whose account is signed out can only fail ("Couldn't sign in to … automatically").
+    public static func refreshable() -> [TrackedApp] {
+        let ids = Set(AccountStore.appleIDs)
+        return all().filter { !isSignedOut($0, signedIn: ids) }
+    }
+    public static func signedOutReason(_ t: TrackedApp) -> String {
+        "\(t.appleID) is signed out of SideStep. Sign in to it again, or remove \(t.name) under “Signed-out accounts”."
     }
 }
 
@@ -1627,6 +1648,7 @@ public struct Sideloader {
     public static func refreshOne(_ t: TrackedApp, userInitiated: Bool = false, log: @escaping (String) -> Void,
                                   onProgress: @escaping @Sendable (_ received: Int64, _ total: Int64) -> Void = { _, _ in },
                                   onInstall: @escaping @Sendable (_ percent: Int, _ phase: String) -> Void = { _, _ in }) async throws -> String {
+        if Tracked.isSignedOut(t) { throw SideErr.fail(Tracked.signedOutReason(t)) }
         guard let (account, session) = await ensureSession(t.appleID, userInitiated: userInitiated, log: log) else {
             if let why = Anisette.lastFailure { throw SideErr.fail(why) }
             throw SideErr.fail("Couldn't sign in to \(t.appleID) automatically. Open SideStep and sign in again — you may just need to enter a texted code.")
@@ -1672,7 +1694,7 @@ public struct Sideloader {
     /// 7-day refresh handles signing expiry; this handles NEW app versions, so each
     /// app tracks its repo's latest GitHub release.
     public static func checkGitHubUpdates(log: @escaping (String) -> Void) async {
-        let apps = Tracked.all().filter { !$0.githubRepo.isEmpty }
+        let apps = Tracked.refreshable().filter { !$0.githubRepo.isEmpty }
         guard !apps.isEmpty else { return }
         let reachable = Set(connectedDevices().map { $0.udid })
         for t in apps {
@@ -1744,7 +1766,7 @@ public struct Sideloader {
     }
 
     public static func checkCatalogUpdates(log: @escaping (String) -> Void) async {
-        let apps = Tracked.all().filter { $0.githubRepo.isEmpty && $0.origin.hasPrefix("http") }
+        let apps = Tracked.refreshable().filter { $0.githubRepo.isEmpty && $0.origin.hasPrefix("http") }
         guard !apps.isEmpty else { return }
         let catalog = await AltStoreCatalog.allApps(force: true)   // bypass the 10-min cache
         guard !catalog.isEmpty else { return }
@@ -1782,13 +1804,33 @@ public struct Sideloader {
         try? FileManager.default.removeItem(atPath: SideStepSupportDir + "/apps/\(sanitize(t.installedBundleID)).app")
     }
 
+    /// Stop tracking an app without touching the device: it stays installed until it expires or
+    /// the user deletes it. The cached .app is shared by every device that has the same bundle,
+    /// so it goes only with the last record that uses it.
+    public static func forgetApp(_ t: TrackedApp, appsDir: String? = nil) {
+        Tracked.remove(installedBundleID: t.installedBundleID, udid: t.udid)
+        guard !Tracked.all().contains(where: { $0.installedBundleID == t.installedBundleID }) else { return }
+        try? FileManager.default.removeItem(atPath: (appsDir ?? SideStepSupportDir + "/apps") + "/\(sanitize(t.installedBundleID)).app")
+    }
+
+    /// Uninstall an app whose account is signed out. Unlike removeApp there is no session to free
+    /// its App ID with, and the record is kept if the uninstall fails, so the user can try again.
+    public static func uninstallSignedOutApp(_ t: TrackedApp, log: @escaping (String) -> Void) async throws {
+        guard connectedDevices().contains(where: { $0.udid == t.udid }) else {
+            throw SideErr.fail("\(t.deviceName.isEmpty ? "The device" : t.deviceName) isn’t connected. Connect and unlock it, then try again.")
+        }
+        let out = try run(helperPath(), ["uninstall", t.udid, t.installedBundleID])
+        log("uninstall: \(out.split(separator: "\n").last.map(String.init) ?? out)")
+        forgetApp(t)
+    }
+
     // MARK: refresh (7-day)
 
     /// Re-provision + re-sign + reinstall every tracked app, grouped by the account that
     /// installed it and targeting the device it was installed to. Falls back to a silent
     /// re-auth with the keychain-stored password if an account's session has expired.
     public static func refreshAll(log: @escaping (String) -> Void) async throws {
-        let tracked = Tracked.all()
+        let tracked = Tracked.refreshable()   // not the apps of signed-out accounts
         guard !tracked.isEmpty else { log("nothing to refresh"); return }
 
         // single-flight lock (timer + connect-trigger can both fire). The lock holds its owner's PID:

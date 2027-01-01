@@ -218,6 +218,10 @@ import AltSign
                                                        && (arg(3).isEmpty || $0.appleID == arg(3)) })
                 else { return "ERR no tracked app \(arg(1)) \(arg(2))" }
                 return later { what == "refresh" ? m.refreshApp(t) : m.refreshAppEverywhere(t) }
+            case "forget", "uninstall-signed-out":   // forget <origBundleID> [udid] — only apps of a signed-out account
+                guard let t = m.signedOutApps.flatMap(\.apps).first(where: { $0.origBundleID == arg(1) && (arg(2).isEmpty || $0.udid == arg(2)) })
+                else { return "ERR no signed-out app \(arg(1)) \(arg(2))" }
+                return later { what == "forget" ? m.forgetApp(t) : m.confirmUninstallSignedOut(t) }
             case "refresh-all": m.refreshAllNow(); return "OK"
             case "simulate-reauth-pause":   // simulate-reauth-pause <appleID> [2fa|locked|backoff] — records a failed
                 // unattended re-login in ReauthGate without contacting Apple, to test the panel row and notification.
@@ -392,7 +396,8 @@ import AltSign
             "apps": m.tracked.map { t -> [String: Any] in
                 var d: [String: Any] = ["name": t.name, "origBundleID": t.origBundleID, "appleID": t.appleID,
                                         "udid": t.udid, "device": t.deviceName, "version": t.version,
-                                        "githubRepo": t.githubRepo, "autoUpdates": t.autoUpdates]
+                                        "githubRepo": t.githubRepo, "autoUpdates": t.autoUpdates,
+                                        "signedOut": !t.appleID.isEmpty && !m.accounts.contains { $0.appleID == t.appleID }]
                 if let li = t.lastInstalled {
                     d["expires"] = df.string(from: Date(timeIntervalSince1970: li + Double(t.validityDays) * 86400))
                 }
